@@ -98,25 +98,41 @@ Tổng hợp đồ thị đã build (`out/graph.json`): **1.175 nodes**, **4.606
 
 ## 6. GraphRAG
 
-- q11: trang nào lọt vào subgraph? So với top-6 của flat: …
-- Bỏ hub cut-off thì sao (số node, chất lượng câu trả lời): …
+- `q11`: Subgraph mở rộng đạt **343 nodes, 835 edges**; 6 trang được đưa vào context (`MAX_PAGES=6`) là: `graph-nexus-about-security`, `graph-nexus-about-accessibility`, `graph-nexus-basics-architecture`, `graph-nexus-timeline-react-export`, `graph-nexus-about-performance`, `graph-nexus-integrations-third-party-libraries`. So với top-6 của `flat` (`graph-nexus-integrations-third-party-libraries`, `graph-nexus-about-security`, `graph-nexus-basics-architecture`, `graph-nexus`, `graph-nexus-features-chart-export`, `graph-nexus-features-pdf-export`): `flat` lấy đủ cả 3 gold page của `q11` (gồm `graph-nexus-features-pdf-export`), còn `graph` giữ 2 gold page (`about-security`, `third-party-libraries`) và kéo thêm các trang chung chủ đề export/performance (`timeline-react-export`, `about-accessibility`, `about-performance`) nhưng thiếu `features-pdf-export`.
+- Bỏ hub cut-off (`HUB_DEGREE = 10^9` thay vì `40`): subgraph phình từ **343 nodes / 835 edges** lên **612 nodes / 1.837 edges** (tăng gần gấp đôi), các trang đầu ra gần như không đổi nhưng kéo thêm nhiều nút nhiễu bậc cao và có nguy cơ làm loãng `MAX_FACTS=40`; chất lượng câu trả lời cho `q11` không cải thiện (vẫn chỉ kết luận cần PDFKit và chưa nêu mâu thuẫn).
 
 ## 7. Benchmark
 
-Dán bảng chính từ `out/benchmark.md`:
+Bảng chính từ `out/benchmark.md` (25 câu · `gpt-4o-mini`, 0 errors):
 
 | system | accuracy | gold-page recall | latency (s) | LLM calls | tokens in / out | cost / q (USD) | errors |
 |---|---|---|---|---|---|---|---|
+| closed_book | 24% | 0% | 1.84 | 1.0 | 52 / 72 | 0.0008 | 0 |
+| flat | 90% | 93% | 1.46 | 1.0 | 1005 / 64 | 0.0026 | 0 |
+| agentic | 88% | 92% | 3.22 | 2.2 | 1817 / 106 | 0.0023 | 0 |
+| wiki | 78% | 93% | 1.36 | 1.0 | 1759 / 46 | 0.0040 | 0 |
+| graph | 84% | 71% | 1.62 | 1.0 | 2503 / 55 | 0.0056 | 0 |
+| hybrid | 88% | 96% | 1.55 | 1.0 | 2722 / 64 | 0.0061 | 0 |
 
-1. Hệ thống thắng ở từng loại câu, và vì sao (1–2 câu cụ thể làm dẫn chứng): …
-2. Recall có giải thích được accuracy không? Trường hợp recall cao mà vẫn sai: …
-3. Điểm hoà vốn của wiki / graph (cách tính và kết quả): …
-4. Kiểm tra tay 5 câu: đồng ý với judge …/5. Thiên lệch có thể có khi judge cùng model với generator: …
+1. **Hệ thống thắng ở từng loại câu, và vì sao:**
+   - `single_hop` (n=13): `flat` và `graph` dẫn đầu (**92%**), vượt trội `closed_book` (19%) vì tài liệu SDK hư cấu không nằm trong dữ liệu huấn luyện.
+   - `multi_hop` (n=4): `flat`, `agentic` và `hybrid` cùng đạt **100%** (nhờ các chunk liên quan đều lọt vào top-k/bước tìm kiếm bổ sung, ví dụ `q06`, `q17`, `q18`, `q23`), trong khi `wiki` (62%) và `graph` (75%) đôi khi thiếu chi tiết cụ thể khi bị tóm tắt.
+   - `cross_component` (n=3): `agentic`, `wiki` và `hybrid` đạt **100%** (vượt `flat` 83% và `graph` 67%); điển hình ở `q14` (so sánh migration Timeline React vs JS), `agentic`/`wiki`/`hybrid` đạt `1.0` còn `flat` chỉ `0.5` và `graph` `0.0`.
+   - `aggregation` (n=2): `flat`, `wiki`, `graph` đạt **75%** (cao hơn `agentic`/`hybrid` 50% chủ yếu do `q21` bị judge chấm khắt khe).
+   - `conflict` (n=1, `q11`): tất cả hệ thống có truy hồi đều đạt **50%** (0.5) vì đều trả về một phía thay vì chỉ rõ mâu thuẫn giữa `features-pdf-export` và `installing-upgrading`.
+   - `unanswerable` (n=2, `q24`, `q25`): cả 5 hệ thống RAG đạt **100%** nhờ `ANSWER_SYSTEM` yêu cầu từ chối khi context không có thông tin (`closed_book` chỉ 50% do bịa ở `q25`).
+2. **Recall có giải thích được accuracy không? Trường hợp recall cao mà vẫn sai:**
+   - Recall giải thích phần lớn sự chênh lệch giữa `closed_book` (0% recall → 24% acc) với các hệ thống RAG (71–96% recall → 78–90% acc), nhưng **recall cao không đảm bảo accuracy 100%**.
+   - Ví dụ thực tế đạt `recall = 1.0` nhưng bị chấm điểm thấp: `flat` ở `q11` (`score=0.5`, đủ cả 3 gold page nhưng model chọn một phía thay vì nêu mâu thuẫn), `wiki` ở `q05` (`score=0.5`, tóm tắt thêm ý ngoài reference), và `agentic` ở `q21` (`score=0.0`, `recall=1.0`, liệt kê đầy đủ 17 ngôn ngữ nhưng bị judge trừ điểm).
+3. **Điểm hoà vốn của `wiki` / `graph` (cách tính và kết quả):**
+   - Công thức: $\text{Break-even } N = \frac{\text{Index cost}}{\text{cost/q (baseline)} - \text{cost/q (indexed)}}$.
+   - Với cấu hình hiện tại, chi phí mỗi câu của `wiki` (**0.0040** USD/q, `1759` token vào) và `graph` (**0.0056** USD/q, `2503` token vào) đều **cao hơn** `flat` (**0.0026** USD/q, `1005` token vào) và `agentic` (**0.0023** USD/q). Do mẫu số âm, `wiki` (tốn thêm `0.3867` USD index) và `graph` (tốn thêm `0.8044` USD index) **không có điểm hoà vốn về chi phí token** so với `flat` trừ khi rút gọn context đầu vào nhỏ hơn `flat`.
+4. **Kiểm tra tay 5 câu (`flat q11`, `flat q14`, `agentic q21`, `hybrid q02`, `wiki q05`):**
+   - Đồng ý với judge **2/5** (`flat q11`, và mức 0.5 tương đối ở `flat q14`). Không đồng ý rõ nhất ở `agentic q21` (`score=0.0` dù liệt kê đủ 17 ngôn ngữ thỏa mãn `"at least five"`) và `hybrid q02` (`score=0.5` vì bị phạt "thừa thông tin" dù câu hỏi hỏi rõ `"and when must I do it?"`).
+   - Thiên lệch khi judge dùng cùng model với generator (`gpt-4o-mini`): judge có xu hướng so khớp câu chữ cứng nhắc theo `expected` (phạt các chi tiết đúng nhưng dư ở `q02`, `q05`, `q14`) và đánh giá sai ràng buộc số lượng ở `q21`.
 
-Giới hạn của kết quả (cỡ mẫu, số lần chạy, giá token có thật hay placeholder): …
+Giới hạn của kết quả: cỡ mẫu nhỏ (25 câu, đặc biệt `conflict` chỉ có n=1, `aggregation` n=2, `unanswerable` n=2), mới chạy 1 lần với một model nhỏ (`gpt-4o-mini`), và giá token trong `PRICE_*` đang dùng giá placeholder (`strong 2/10`, `fast 0.1/0.5` USD/1M tokens) chứ chưa phải đơn giá thực của `gpt-4o-mini`.
 
 ## 8. Khuyến nghị
 
-> *"Với một bộ tài liệu SDK thật của công ty, tôi sẽ chọn … vì …"*
-
-(3–5 câu, dựa trên số liệu ở mục 7.)
+> *"Với một bộ tài liệu SDK thật của công ty, tôi sẽ chọn **`flat` (heading chunking + BM25, kết hợp `hybrid` cho các luồng tra cứu đa thành phần)** vì `flat` đạt accuracy cao nhất (**90%**, recall **93%**) với độ trễ thấp (**1,46s**), chỉ **1,0 call/câu** và chi phí thấp (**0,0026 USD/q**), không tốn chi phí dựng/cập nhật index như `wiki` (`0,3867` USD) hay `graph` (`0,8044` USD). Khi cần tăng độ phủ cho câu hỏi `cross_component` hoặc `multi_hop`, tôi sẽ bổ sung **`hybrid`** (đạt recall cao nhất **96%**, `100%` ở cả `cross_component` và `multi_hop`, độ trễ **1,55s**), thay vì dùng `agentic` (chậm hơn gấp đôi: **3,22s**, **2,2 calls/q**) cho mọi truy vấn."*
