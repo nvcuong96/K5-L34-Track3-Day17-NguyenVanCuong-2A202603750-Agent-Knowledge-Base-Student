@@ -2,7 +2,7 @@
 
 > Sao chép tệp này thành `REPORT.md` ở gốc repo. Tối đa 4 trang. Mỗi nhận định nên dẫn về một con số hoặc một câu hỏi cụ thể (`q11`, `q14`…).
 
-**Họ tên:** … · **MSSV:** … · **Provider / model:** `LLM_PROVIDER=…`, `MODEL_STRONG=…`, `MODEL_FAST=…`
+**Họ tên:** Nguyễn Văn Cường · **MSSV:** 2A202603750 · **Provider / model:** `LLM_PROVIDER=openai`, `MODEL_STRONG=gpt-4o-mini`, `MODEL_FAST=gpt-4o-mini`
 
 ## 0. Đọc repo (mục 0.1)
 
