@@ -45,8 +45,53 @@ def heading_chunks(page: dict, max_chars: int = 2000) -> list[dict]:
         most ~max_chars, each piece keeping the same breadcrumb.
       * Chunk text = breadcrumb + "\\n\\n" + body. Use _chunk() to build the dict.
     """
-    # Part 2 — TODO: walk the lines, track the heading path, flush a chunk per section
-    raise NotImplementedError("TODO(Part 2): walk the lines, track the heading path, flush a chunk per section")
+    chunks: list[dict] = []
+    stack: list[tuple[int, str]] = []
+    buf: list[str] = []
+    in_fence = False
+
+    def _breadcrumb() -> str:
+        return " > ".join([page["title"], *(h for _, h in stack)])
+
+    def _flush() -> None:
+        body = "\n".join(buf).strip()
+        buf.clear()
+        if not body:
+            return
+        crumb = _breadcrumb()
+        if len(body) <= max_chars:
+            pieces = [body]
+        else:
+            pieces, cur, cur_len = [], [], 0
+            for para in re.split(r"\n\s*\n", body):
+                add = len(para) + (2 if cur else 0)
+                if cur and cur_len + add > max_chars:
+                    pieces.append("\n\n".join(cur))
+                    cur, cur_len = [para], len(para)
+                else:
+                    cur.append(para)
+                    cur_len += add
+            if cur:
+                pieces.append("\n\n".join(cur))
+        for piece in pieces:
+            chunks.append(_chunk(page, len(chunks), crumb, f"{crumb}\n\n{piece}"))
+
+    for line in page["markdown"].splitlines():
+        if _FENCE.match(line):
+            in_fence = not in_fence
+            buf.append(line)
+            continue
+        if not in_fence and (m := _HEADING.match(line)):
+            _flush()
+            level, heading = len(m.group(1)), m.group(2).strip()
+            while stack and stack[-1][0] >= level:
+                stack.pop()
+            if level >= 2:
+                stack.append((level, heading))
+            continue
+        buf.append(line)
+    _flush()
+    return chunks
 
 
 def _chunk(page: dict, i: int, breadcrumb: str, text: str) -> dict:

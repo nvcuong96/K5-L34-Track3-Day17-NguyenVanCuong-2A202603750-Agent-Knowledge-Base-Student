@@ -38,10 +38,10 @@ def _load_dotenv() -> None:
 
 _load_dotenv()
 
-# LLM_PROVIDER: anthropic | bedrock | openai (any OpenAI-compatible endpoint) | claude-cli | codex-cli | stub
-LLM_PROVIDER = os.getenv("LLM_PROVIDER", "anthropic").lower()
-MODEL_STRONG = os.getenv("MODEL_STRONG", "claude-sonnet-5-5")   # answer, extraction, compile
-MODEL_FAST = os.getenv("MODEL_FAST", "claude-haiku-5-5")        # judge, tagging, seeding
+# LLM_PROVIDER: openrouter | anthropic | bedrock | openai (any OpenAI-compatible endpoint) | claude-cli | codex-cli | stub
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "openrouter").lower()
+MODEL_STRONG = os.getenv("MODEL_STRONG", "anthropic/claude-sonnet-4.5")   # answer, extraction, compile
+MODEL_FAST = os.getenv("MODEL_FAST", "anthropic/claude-haiku-4.5")        # judge, tagging, seeding
 # Optional embeddings (OpenAI-compatible). Empty = BM25 only.
 EMBED_MODEL = os.getenv("EMBED_MODEL", "")
 

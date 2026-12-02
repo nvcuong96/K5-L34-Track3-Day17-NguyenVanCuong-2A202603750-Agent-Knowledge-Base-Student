@@ -4,6 +4,7 @@ Every system in the benchmark calls `chat()`, so the comparison is fair: same
 client, same model, same max_tokens. Only the *context* changes.
 
 Providers (LLM_PROVIDER in .env):
+  openrouter - OpenRouter Chat Completions API (OPENROUTER_API_KEY, optional OPENROUTER_BASE_URL)
   anthropic  - Anthropic Messages API (ANTHROPIC_API_KEY, optional ANTHROPIC_BASE_URL)
   bedrock    - AWS Bedrock Converse (AWS_BEARER_TOKEN_BEDROCK or normal AWS creds, AWS_REGION)
   openai     - any OpenAI-compatible endpoint (OPENAI_API_KEY, optional OPENAI_BASE_URL)
@@ -117,7 +118,7 @@ def _load_cache() -> dict[str, dict]:
     if _cache is None:
         _cache = {}
         if _CACHE_FILE.exists():
-            for line in _CACHE_FILE.read_text().splitlines():
+            for line in _CACHE_FILE.read_text(encoding="utf-8", errors="replace").splitlines():
                 try:
                     row = json.loads(line)
                     _cache[row["key"]] = row
@@ -180,6 +181,24 @@ def _openai(model: str, system: str, prompt: str, max_tokens: int) -> tuple[str,
     return resp.choices[0].message.content or "", u.prompt_tokens, u.completion_tokens
 
 
+def _openrouter(model: str, system: str, prompt: str, max_tokens: int) -> tuple[str, int, int]:
+    from openai import OpenAI
+
+    client = OpenAI(
+        base_url=os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"),
+        api_key=os.environ["OPENROUTER_API_KEY"],
+    )
+    resp = client.chat.completions.create(
+        model=model, max_tokens=max_tokens,
+        messages=[{"role": "system", "content": system}, {"role": "user", "content": prompt}])
+    u = resp.usage
+    return (
+        resp.choices[0].message.content or "",
+        u.prompt_tokens if u else 0,
+        u.completion_tokens if u else 0,
+    )
+
+
 def _claude_cli(model: str, system: str, prompt: str, max_tokens: int) -> tuple[str, int, int]:
     # The CLI has no temperature/max_tokens flags; token counts are approximated.
     # --system-prompt replaces Claude Code's coding-agent prompt: without it the model, given no
@@ -221,7 +240,7 @@ def _stub(model: str, system: str, prompt: str, max_tokens: int) -> tuple[str, i
     return text, approx_tokens(system + prompt), approx_tokens(text)
 
 
-_PROVIDERS = {"anthropic": _anthropic, "bedrock": _bedrock, "openai": _openai,
+_PROVIDERS = {"anthropic": _anthropic, "bedrock": _bedrock, "openai": _openai, "openrouter": _openrouter,
               "claude-cli": _claude_cli, "codex-cli": _codex_cli, "stub": _stub}
 
 
@@ -269,7 +288,7 @@ def chat(prompt: str, system: str = "You are a helpful assistant.", tier: str = 
         row = {"key": key, "text": text, "in": tin, "out": tout, "sec": round(sec, 2)}
         with _lock:
             cache[key] = row
-            with _CACHE_FILE.open("a") as f:
+            with _CACHE_FILE.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
     return text
 

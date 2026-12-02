@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
 PROVIDER_NEEDS = {
+    "openrouter": (["OPENROUTER_API_KEY"], ["openai"]),
     "anthropic": (["ANTHROPIC_API_KEY"], []),
     "openai": (["OPENAI_API_KEY"], ["openai"]),
     "bedrock": ([], ["boto3"]),
